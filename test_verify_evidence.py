@@ -132,5 +132,39 @@ class VerifyEvidenceTests(unittest.TestCase):
                 verify_evidence.verify_evidence(td, "SHA256SUMS")
 
 
+class DescriptorRegressionTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "posix", "requires POSIX fd limits")
+    def test_many_valid_records_do_not_exhaust_file_descriptors(self):
+        import subprocess
+        import sys
+
+        verifier = os.path.abspath(verify_evidence.__file__)
+        script = """
+import hashlib, resource, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+from verify_evidence import verify_evidence
+with tempfile.TemporaryDirectory() as d:
+    root = Path(d)
+    data = b'valid evidence record'
+    digest = hashlib.sha256(data).hexdigest()
+    records = []
+    for i in range(96):
+        name = f'record-{i:03}.txt'
+        (root / name).write_bytes(data)
+        records.append(f'{digest}  {name}')
+    (root / 'SHA256SUMS').write_text(chr(10).join(records) + chr(10))
+    _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (32, hard))
+    for _ in range(4):
+        verify_evidence(str(root), 'SHA256SUMS')
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script, verifier], capture_output=True,
+            text=True, timeout=15, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -160,13 +160,11 @@ def _open_path_from_root(root_fd: int, parts: List[str], want_file: bool) -> int
             current_fd = next_fd
         if want_file:
             raise VerificationError("empty path")
-        return current_fd
-    except Exception:
-        try:
+        result_fd, current_fd = current_fd, None
+        return result_fd
+    finally:
+        if current_fd is not None:
             os.close(current_fd)
-        except Exception:
-            pass
-        raise
 
 
 def _read_all_text_from_fd(fd: int) -> str:
